@@ -827,7 +827,7 @@ export let Animator = class {
       //! ***badge location at scaling is messed up***
       let badge = this._badges[icon._idx];
       badge.hide();
-      if (icon != dock._dragged) {
+      if (icon != dock._dragged && !icon._minimizedWindowItem) {
         let appNotices = icon._appwell
           ? dock.extension.services._appNotices[icon._appwell.app.get_id()]
           : null;
@@ -867,6 +867,7 @@ export let Animator = class {
       dots.hide();
       if (
         icon != dock._dragged &&
+        !icon._minimizedWindowItem &&
         icon._appwell &&
         icon._appwell.app &&
         icon._appwell.app.get_n_windows
