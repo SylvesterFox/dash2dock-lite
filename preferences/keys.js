@@ -176,6 +176,10 @@ export const SettingsKeys = () => {
       default_value: false,
       widget_type: 'switch',
     },
+    'minimized-window-thumbnails': {
+      default_value: true,
+      widget_type: 'switch',
+    },
     'downloads-path': {
       default_value: '',
       widget_type: 'string',

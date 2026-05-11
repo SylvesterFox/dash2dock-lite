@@ -185,6 +185,58 @@ export let Dock = GObject.registerClass(
       return item;
     }
 
+    createMinimizedWindowItem(app, window) {
+      let item = new DockItemContainer({
+        app: this._createMinimizedWindowApp(app),
+      });
+      item.dock = this;
+      item._minimizedWindowItem = true;
+      item._minimizedWindow = window;
+      item._minimizedWindowApp = app;
+      item._onClick = () => {
+        this._activateMinimizedWindow(item._minimizedWindow);
+      };
+      this._updateMinimizedWindowItemLabel(item, window, app);
+      this._extraIcons.add_child(item);
+      return item;
+    }
+
+    _createMinimizedWindowApp(app) {
+      let appInfo = app.app_info || (app.get_app_info && app.get_app_info());
+      return {
+        app_info: appInfo,
+        state: Shell.AppState.RUNNING,
+        can_open_new_window: () => false,
+        connectObject: () => {},
+        disconnectObject: () => {},
+        create_icon_texture: (size) => {
+          if (app.create_icon_texture) {
+            return app.create_icon_texture(size);
+          }
+          return new St.Icon({
+            gicon: appInfo && appInfo.get_icon ? appInfo.get_icon() : null,
+            icon_size: size,
+          });
+        },
+        get_id: () => app.get_id(),
+        get_name: () => app.get_name(),
+        get_n_windows: () => 0,
+        get_windows: () => [],
+        list_actions: () => [],
+        get_icon: () => {
+          if (appInfo && appInfo.get_icon) {
+            return appInfo.get_icon();
+          }
+          if (app.get_icon) {
+            return app.get_icon();
+          }
+          return {
+            get_names: () => ['application-x-executable'],
+          };
+        },
+      };
+    }
+
     dock() {
       if (!this.dash) {
         this.add_child(this.createDash());
@@ -384,6 +436,7 @@ export let Dock = GObject.registerClass(
 
       // null these - needed when calling recreateDash
       this._trashIcon = null;
+      this._minimizedWindowIcons = new Map();
 
       this._separator = new St.Widget({
         style_class: 'dash-separator',
@@ -807,6 +860,8 @@ export let Dock = GObject.registerClass(
         return;
       }
 
+      this._updateMinimizedWindowIcons();
+
       // check these intermittently!
       //---------------
       // the mount icons
@@ -908,6 +963,148 @@ export let Dock = GObject.registerClass(
           this._extraIcons.remove_child(this._trashIcon);
           this._extraIcons.add_child(this._trashIcon);
         }
+      }
+    }
+
+    _windowId(window) {
+      if (window.get_id) {
+        return `${window.get_id()}`;
+      }
+      let title = window.get_title ? window.get_title() : '';
+      let pid = window.get_pid ? window.get_pid() : '';
+      return `${pid}:${title}`;
+    }
+
+    _isMinimizedWindow(window) {
+      if (!window || !window.minimized) {
+        return false;
+      }
+      if (window.skip_taskbar) {
+        return false;
+      }
+      return true;
+    }
+
+    _getRunningApps() {
+      let appSystem = this.extension._appSystem || Shell.AppSystem.get_default();
+      if (appSystem.get_running) {
+        return appSystem.get_running();
+      }
+      return appSystem.get_installed().filter((app) => {
+        return app.state == Shell.AppState.RUNNING;
+      });
+    }
+
+    _getMinimizedWindows() {
+      this.getMonitor();
+
+      let minimized = [];
+      this._getRunningApps().forEach((app) => {
+        if (!app.get_windows) {
+          return;
+        }
+
+        this.getAppWindowsFiltered(app).forEach((window) => {
+          if (this._isMinimizedWindow(window)) {
+            minimized.push({ app, window });
+          }
+        });
+      });
+
+      minimized.sort((a, b) => {
+        let aId = Number(this._windowId(a.window));
+        let bId = Number(this._windowId(b.window));
+        if (!isNaN(aId) && !isNaN(bId)) {
+          return aId - bId;
+        }
+        return this._windowId(a.window) > this._windowId(b.window) ? 1 : -1;
+      });
+
+      return minimized;
+    }
+
+    _updateMinimizedWindowItemLabel(item, window, app) {
+      let title = app?.get_name ? app.get_name() : '';
+      if (!title) {
+        title = window?.title || (window?.get_title ? window.get_title() : '');
+      }
+      item.setLabelText(title || 'Window');
+    }
+
+    _activateMinimizedWindow(window) {
+      if (!window) {
+        return;
+      }
+      if (window.minimized && window.unminimize) {
+        window.unminimize();
+      }
+      this._raiseAndFocus(window);
+      this._icons = null;
+      this._beginAnimation();
+    }
+
+    _updateMinimizedWindowIcons() {
+      if (!this._minimizedWindowIcons) {
+        this._minimizedWindowIcons = new Map();
+      }
+
+      if (!this.extension.minimized_window_thumbnails) {
+        this._clearMinimizedWindowIcons();
+        return;
+      }
+
+      let minimized = this._getMinimizedWindows();
+      let activeIds = new Set();
+      let changed = false;
+
+      minimized.forEach(({ app, window }) => {
+        let id = this._windowId(window);
+        activeIds.add(id);
+
+        let item = this._minimizedWindowIcons.get(id);
+        if (!item) {
+          item = this.createMinimizedWindowItem(app, window);
+          this._minimizedWindowIcons.set(id, item);
+          changed = true;
+        }
+
+        item._minimizedWindow = window;
+        item._minimizedWindowApp = app;
+        this._updateMinimizedWindowItemLabel(item, window, app);
+      });
+
+      this._minimizedWindowIcons.forEach((item, id) => {
+        if (activeIds.has(id)) {
+          return;
+        }
+        if (item.get_parent() == this._extraIcons) {
+          this._extraIcons.remove_child(item);
+        }
+        this._cleanupIcon(item);
+        item.destroy();
+        this._minimizedWindowIcons.delete(id);
+        changed = true;
+      });
+
+      if (changed) {
+        this._icons = null;
+      }
+    }
+
+    _clearMinimizedWindowIcons() {
+      let changed = false;
+      this._minimizedWindowIcons.forEach((item) => {
+        if (item.get_parent() == this._extraIcons) {
+          this._extraIcons.remove_child(item);
+        }
+        this._cleanupIcon(item);
+        item.destroy();
+        changed = true;
+      });
+      this._minimizedWindowIcons.clear();
+
+      if (changed) {
+        this._icons = null;
       }
     }
 
@@ -1026,6 +1223,12 @@ export let Dock = GObject.registerClass(
         // (this.animated ? iconSizeSpaced : 0) +
         iconSizeSpaced * (this._icons.length > 3 ? this._icons.length : 3);
       projectedWidth += iconMargins;
+      if (!vertical && this.extension.minimized_window_thumbnails) {
+        let thumbnailCount = this._icons.filter((icon) => {
+          return icon._minimizedWindowItem;
+        }).length;
+        projectedWidth += iconSizeSpaced * 0.3 * thumbnailCount;
+      }
 
       let scaleDown = 1.0;
       let limit = vertical ? 0.96 : 0.98; // use dock_size_limit
@@ -1054,7 +1257,15 @@ export let Dock = GObject.registerClass(
       }
 
       this._icons.forEach((icon) => {
-        icon.width = Math.floor(iconSizeSpaced * scaleFactor);
+        let iconWidth = iconSizeSpaced;
+        if (
+          !vertical &&
+          this.extension.minimized_window_thumbnails &&
+          icon._minimizedWindowItem
+        ) {
+          iconWidth *= 1.28;
+        }
+        icon.width = Math.floor(iconWidth * scaleFactor);
         icon.height = Math.floor(iconSizeSpaced * scaleFactor);
         if (icon.style != iconStyle) {
           icon.style = iconStyle;

@@ -532,7 +532,8 @@ export default class Dash2DockLiteExt extends Extension {
         case 'apps-icon-front':
         case 'calendar-icon':
         case 'clock-icon':
-        case 'favorites-only': {
+        case 'favorites-only':
+        case 'minimized-window-thumbnails': {
           this.animate({ refresh: true });
           break;
         }

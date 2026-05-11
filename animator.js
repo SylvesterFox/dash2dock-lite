@@ -40,6 +40,7 @@ export let Animator = class {
       this._renderers = [];
       this._dots = [];
       this._badges = [];
+      this._thumbnails = [];
     }
     this._computed = null;
   }
@@ -52,6 +53,7 @@ export let Animator = class {
       this._renderers = [];
       this._dots = [];
       this._badges = [];
+      this._thumbnails = [];
     }
   }
 
@@ -65,6 +67,7 @@ export let Animator = class {
       this._renderers = [];
       this._dots = [];
       this._badges = [];
+      this._thumbnails = [];
     }
     this._target = dock.renderArea;
 
@@ -92,15 +95,107 @@ export let Animator = class {
       badge.visible = false;
       target.add_child(badge);
       this._badges.push(badge);
+
+      let thumbnail = new St.Widget({
+        name: 'd2daWindowThumbnail',
+        clip_to_allocation: true,
+        reactive: false,
+        style:
+          'background-color: rgba(36,36,36,0.35); border: 1px solid rgba(255,255,255,0.55); border-radius: 6px;',
+      });
+      thumbnail.visible = false;
+      thumbnail._clone = new Clutter.Clone({ reactive: false });
+      thumbnail.add_child(thumbnail._clone);
+      thumbnail._badge = new St.Icon({
+        name: 'd2daWindowThumbnailBadge',
+        icon_name: 'application-x-executable',
+        icon_size: 16,
+        reactive: false,
+        style:
+          'background-color: rgba(255,255,255,0.92); border-radius: 4px; padding: 1px;',
+      });
+      thumbnail.add_child(thumbnail._badge);
+      target.add_child(thumbnail);
+      this._thumbnails.push(thumbnail);
     }
 
     for (let i = dock._icons.length; i < this._renderers.length; i++) {
       this._renderers[i].visible = false;
       this._dots[i].visible = false;
       this._badges[i].visible = false;
+      this._thumbnails[i].visible = false;
     }
 
     return true;
+  }
+
+  _syncWindowThumbnail(icon, thumbnail, renderer, targetSize, vertical) {
+    if (!thumbnail) {
+      return;
+    }
+
+    let window = icon._minimizedWindow;
+    let source = window?.get_compositor_private
+      ? window.get_compositor_private()
+      : null;
+
+    if (!window || !source) {
+      thumbnail.visible = false;
+      return;
+    }
+
+    let frameRect = window.get_frame_rect ? window.get_frame_rect() : null;
+    let aspect = 1;
+    if (frameRect && frameRect.height > 0) {
+      aspect = frameRect.width / frameRect.height;
+    }
+
+    let width = targetSize;
+    let height = targetSize;
+    if (!vertical) {
+      height = targetSize * 0.68;
+      width = Math.min(
+        targetSize * 1.32,
+        Math.max(targetSize * 0.9, height * aspect)
+      );
+    }
+
+    let x = renderer.x + targetSize / 2 - width / 2;
+    let y = renderer.y + targetSize / 2 - height / 2;
+
+    thumbnail.set_size(width, height);
+    thumbnail.set_position(x, y);
+
+    let clone = thumbnail._clone;
+    if (clone.source != source) {
+      clone.source = source;
+    }
+    clone.set_position(0, 0);
+
+    let sourceWidth = frameRect?.width || source.width || width;
+    let sourceHeight = frameRect?.height || source.height || height;
+    clone.set_size(sourceWidth, sourceHeight);
+    clone.set_scale(width / sourceWidth, height / sourceHeight);
+    clone.visible = true;
+
+    let badge = thumbnail._badge;
+    let badgeSize = Math.max(16, Math.floor(targetSize * 0.36));
+    if (icon._icon.gicon) {
+      badge.gicon = icon._icon.gicon;
+    } else if (icon._icon.icon_name) {
+      badge.gicon = null;
+      badge.icon_name = icon._icon.icon_name;
+    }
+    badge.set_icon_size(badgeSize);
+    badge.set_size(badgeSize, badgeSize);
+    badge.set_position(
+      width - badgeSize * 0.9,
+      height - badgeSize * 0.9
+    );
+    badge.visible = true;
+
+    thumbnail.visible = true;
+    renderer.visible = false;
   }
 
   //! begin optimization
@@ -593,6 +688,9 @@ export let Animator = class {
         icon._renderer = this._renderers[icon._idx];
         icon._renderer._icon = icon._icon;
         icon._renderer.set_style_class_name('');
+        if (this._thumbnails[icon._idx]) {
+          this._thumbnails[icon._idx].visible = false;
+        }
 
         if (!icon._appwell?._bounce) {
           icon._renderer.translationY = 0;
@@ -714,6 +812,18 @@ export let Animator = class {
             // });
 
             renderer.visible = true;
+            if (
+              icon._minimizedWindowItem &&
+              dock.extension.minimized_window_thumbnails
+            ) {
+              this._syncWindowThumbnail(
+                icon,
+                this._thumbnails[icon._idx],
+                renderer,
+                targetSize,
+                vertical
+              );
+            }
           }
           icon._px = p[0] - renderOffset[0];
           icon._py = p[1] - renderOffset[1];
@@ -731,6 +841,11 @@ export let Animator = class {
           let tSize = renderer.get_transformed_size();
           // let tPos = icon._icon.get_transformed_position();
           let tPos = renderer.get_transformed_position();
+          let thumbnail = this._thumbnails[icon._idx];
+          if (icon._minimizedWindowItem && thumbnail?.visible) {
+            tSize = thumbnail.get_transformed_size();
+            tPos = thumbnail.get_transformed_position();
+          }
           if (isNaN(tPos[0]) || isNaN(tPos[1])) {
             tPos[0] = 0;
             tPos[1] = 0;
@@ -827,7 +942,7 @@ export let Animator = class {
       //! ***badge location at scaling is messed up***
       let badge = this._badges[icon._idx];
       badge.hide();
-      if (icon != dock._dragged) {
+      if (icon != dock._dragged && !icon._minimizedWindowItem) {
         let appNotices = icon._appwell
           ? dock.extension.services._appNotices[icon._appwell.app.get_id()]
           : null;
@@ -867,6 +982,7 @@ export let Animator = class {
       dots.hide();
       if (
         icon != dock._dragged &&
+        !icon._minimizedWindowItem &&
         icon._appwell &&
         icon._appwell.app &&
         icon._appwell.app.get_n_windows
