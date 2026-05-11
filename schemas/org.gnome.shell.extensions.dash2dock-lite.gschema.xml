@@ -201,6 +201,11 @@
         <summary>Show downloads icon</summary>
         <description>Show a dynamic downloads icon.</description>
     </key>
+    <key type="b" name="minimized-window-thumbnails">
+        <default>true</default>
+        <summary>Show minimized window thumbnails</summary>
+        <description>Show minimized windows as separate thumbnails in the dock.</description>
+    </key>
     <key type="b" name="downloads-icon-rotate-labels">
         <default>false</default>
         <summary>Rotate labels of downloads icon</summary>

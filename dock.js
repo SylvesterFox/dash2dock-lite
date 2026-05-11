@@ -1051,6 +1051,11 @@ export let Dock = GObject.registerClass(
         this._minimizedWindowIcons = new Map();
       }
 
+      if (!this.extension.minimized_window_thumbnails) {
+        this._clearMinimizedWindowIcons();
+        return;
+      }
+
       let minimized = this._getMinimizedWindows();
       let activeIds = new Set();
       let changed = false;
@@ -1083,6 +1088,23 @@ export let Dock = GObject.registerClass(
         this._minimizedWindowIcons.delete(id);
         changed = true;
       });
+
+      if (changed) {
+        this._icons = null;
+      }
+    }
+
+    _clearMinimizedWindowIcons() {
+      let changed = false;
+      this._minimizedWindowIcons.forEach((item) => {
+        if (item.get_parent() == this._extraIcons) {
+          this._extraIcons.remove_child(item);
+        }
+        this._cleanupIcon(item);
+        item.destroy();
+        changed = true;
+      });
+      this._minimizedWindowIcons.clear();
 
       if (changed) {
         this._icons = null;
@@ -1204,6 +1226,12 @@ export let Dock = GObject.registerClass(
         // (this.animated ? iconSizeSpaced : 0) +
         iconSizeSpaced * (this._icons.length > 3 ? this._icons.length : 3);
       projectedWidth += iconMargins;
+      if (!vertical && this.extension.minimized_window_thumbnails) {
+        let thumbnailCount = this._icons.filter((icon) => {
+          return icon._minimizedWindowItem;
+        }).length;
+        projectedWidth += iconSizeSpaced * 0.55 * thumbnailCount;
+      }
 
       let scaleDown = 1.0;
       let limit = vertical ? 0.96 : 0.98; // use dock_size_limit
@@ -1232,7 +1260,15 @@ export let Dock = GObject.registerClass(
       }
 
       this._icons.forEach((icon) => {
-        icon.width = Math.floor(iconSizeSpaced * scaleFactor);
+        let iconWidth = iconSizeSpaced;
+        if (
+          !vertical &&
+          this.extension.minimized_window_thumbnails &&
+          icon._minimizedWindowItem
+        ) {
+          iconWidth *= 1.55;
+        }
+        icon.width = Math.floor(iconWidth * scaleFactor);
         icon.height = Math.floor(iconSizeSpaced * scaleFactor);
         if (icon.style != iconStyle) {
           icon.style = iconStyle;

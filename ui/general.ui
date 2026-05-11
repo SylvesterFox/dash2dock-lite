@@ -78,6 +78,19 @@
             </child>
           </object>
         </child>
+        <child>
+          <object class="AdwActionRow">
+            <property name="visible">true</property>
+            <property name="title" translatable="yes">Minimized Window Thumbnails</property>
+            <property name="subtitle" translatable="yes">Show minimized windows as separate thumbnails in the dock.</property>
+            <property name="activatable-widget">minimized-window-thumbnails</property>
+            <child>
+              <object class="GtkSwitch" id="minimized-window-thumbnails">
+                <property name="valign">center</property>
+              </object>
+            </child>
+          </object>
+        </child>
       </object>
     </child>
     <child>
