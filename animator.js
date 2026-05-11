@@ -153,10 +153,10 @@ export let Animator = class {
     let width = targetSize;
     let height = targetSize;
     if (!vertical) {
-      height = targetSize * 0.72;
+      height = targetSize * 0.68;
       width = Math.min(
-        targetSize * 1.65,
-        Math.max(targetSize * 0.95, height * aspect)
+        targetSize * 1.32,
+        Math.max(targetSize * 0.9, height * aspect)
       );
     }
 
@@ -179,7 +179,7 @@ export let Animator = class {
     clone.visible = true;
 
     let badge = thumbnail._badge;
-    let badgeSize = Math.max(14, Math.floor(targetSize * 0.28));
+    let badgeSize = Math.max(16, Math.floor(targetSize * 0.36));
     if (icon._icon.gicon) {
       badge.gicon = icon._icon.gicon;
     } else if (icon._icon.icon_name) {
@@ -841,6 +841,11 @@ export let Animator = class {
           let tSize = renderer.get_transformed_size();
           // let tPos = icon._icon.get_transformed_position();
           let tPos = renderer.get_transformed_position();
+          let thumbnail = this._thumbnails[icon._idx];
+          if (icon._minimizedWindowItem && thumbnail?.visible) {
+            tSize = thumbnail.get_transformed_size();
+            tPos = thumbnail.get_transformed_position();
+          }
           if (isNaN(tPos[0]) || isNaN(tPos[1])) {
             tPos[0] = 0;
             tPos[1] = 0;

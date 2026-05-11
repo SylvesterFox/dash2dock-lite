@@ -1024,14 +1024,11 @@ export let Dock = GObject.registerClass(
     }
 
     _updateMinimizedWindowItemLabel(item, window, app) {
-      let title = window?.title || (window?.get_title ? window.get_title() : '');
-      if (!title && app?.get_name) {
-        title = app.get_name();
-      }
+      let title = app?.get_name ? app.get_name() : '';
       if (!title) {
-        title = 'Window';
+        title = window?.title || (window?.get_title ? window.get_title() : '');
       }
-      item.setLabelText(title);
+      item.setLabelText(title || 'Window');
     }
 
     _activateMinimizedWindow(window) {
@@ -1230,7 +1227,7 @@ export let Dock = GObject.registerClass(
         let thumbnailCount = this._icons.filter((icon) => {
           return icon._minimizedWindowItem;
         }).length;
-        projectedWidth += iconSizeSpaced * 0.55 * thumbnailCount;
+        projectedWidth += iconSizeSpaced * 0.3 * thumbnailCount;
       }
 
       let scaleDown = 1.0;
@@ -1266,7 +1263,7 @@ export let Dock = GObject.registerClass(
           this.extension.minimized_window_thumbnails &&
           icon._minimizedWindowItem
         ) {
-          iconWidth *= 1.55;
+          iconWidth *= 1.28;
         }
         icon.width = Math.floor(iconWidth * scaleFactor);
         icon.height = Math.floor(iconSizeSpaced * scaleFactor);
