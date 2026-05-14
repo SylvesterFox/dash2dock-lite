@@ -242,8 +242,8 @@ export let Dock = GObject.registerClass(
         this.add_child(this.createDash());
       }
       this.animator.enable();
-      this.addToChrome();
       this.layout();
+      this.addToChrome();
       this._beginAnimation();
     }
 

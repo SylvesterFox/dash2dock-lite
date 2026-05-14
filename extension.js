@@ -51,9 +51,15 @@ const ANIM_INTERVAL = 15;
 const ANIM_INTERVAL_PAD = 15;
 
 export default class Dash2DockLiteExt extends Extension {
-  createDock() {
+  createDock(params = {}) {
     let d = new Dock({ extension: this });
     d.extension = this;
+    if (params.monitorIndex != null) {
+      d._monitorIndex = params.monitorIndex;
+    }
+    if (params.config) {
+      d._config = params.config;
+    }
     d.opacity = 0; // animate
     d.dock();
     this.dock = d;
@@ -82,9 +88,7 @@ export default class Dash2DockLiteExt extends Extension {
           }
         }
         if (index != -1) {
-          let d = this.createDock();
-          d._monitorIndex = index;
-          d._config = dc;
+          this.createDock({ monitorIndex: index, config: dc });
         }
       });
       return;
@@ -114,8 +118,7 @@ export default class Dash2DockLiteExt extends Extension {
       }
 
       for (let i = 0; i < count; i++) {
-        let d = this.createDock();
-        d._monitorIndex = i;
+        this.createDock({ monitorIndex: i });
       }
     }
   }
